@@ -15,8 +15,44 @@ $("runForm").addEventListener("submit",e=>{e.preventDefault();data.runs.push({id
 $("gymForm").addEventListener("submit",e=>{e.preventDefault();data.gym.push({id:crypto.randomUUID(),date:$("gymDate").value,exercise:$("gymExercise").value,sets:+$("gymSets").value,reps:+$("gymReps").value,weight:+$("gymWeight").value});e.target.reset();$("gymDate").value=today();save()});
 $("recoveryForm").addEventListener("submit",e=>{e.preventDefault();const r={id:crypto.randomUUID(),date:$("recDate").value,sleep:+$("sleep").value,energy:+$("energy").value,fatigue:+$("fatigue").value,soreness:+$("soreness").value,note:$("recNote").value};data.recovery.push(r);let status=r.soreness>=7||r.fatigue>=9?"RED: hentikan sesi berat dan evaluasi nyeri/kelelahan.":r.sleep<6||r.fatigue>=7||r.soreness>=5?"YELLOW: kurangi intensitas atau pilih recovery.":"GREEN: kondisi terlihat cukup baik untuk mengikuti rencana secara wajar."; $("recoveryResult").className="callout "+(status.startsWith("RED")?"bad":status.startsWith("YELLOW")?"warn":"good");$("recoveryResult").textContent=status;e.target.reset();$("recDate").value=today();save()});
 $("foodPhoto").addEventListener("change",()=>{const f=$("foodPhoto").files[0];if(!f)return;const url=URL.createObjectURL(f);$("photoPreview").src=url;$("photoPreview").classList.remove("hidden")});
-$("analyzeFood").addEventListener("click",async()=>{const file=$("foodPhoto").files[0];if(!file){$("aiStatus").textContent="Pilih atau ambil foto makanan dulu.";return}let api=(JSON.parse(localStorage.getItem(SETTINGS)||"{}").apiUrl||"").trim();if(!api){$("aiStatus").textContent="Endpoint AI belum diatur. Buka tab Data → Backend AI. Lu masih bisa isi nutrisi manual.";return}try{$("aiStatus").textContent="Mengirim foto untuk analisis…";const b64=await toBase64(file);const res=await fetch(api,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({image:b64,mimeType:file.type,language:"id"})});if(!res.ok)throw new Error("HTTP "+res.status);const out=await res.json();$("foodName").value=out.name||"";$("portion").value=out.portion||"";$("foodCalories").value=out.calories??"";$("foodP").value=out.protein_g??"";$("foodC").value=out.carbs_g??"";$("foodF").value=out.fat_g??"";$("aiStatus").textContent="Estimasi AI siap. Periksa nama dan porsi, koreksi bila perlu, lalu tekan Konfirmasi & simpan."}catch(err){$("aiStatus").textContent="Analisis gagal: "+err.message+". Coba lagi atau isi nutrisi manual."}});
-function toBase64(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(",")[1]);r.onerror=reject;r.readAsDataURL(file)})}
+$("analyzeFood").addEventListener("click",async()=>{const file=$("foodPhoto").files[0];if(!file){$("aiStatus").textContent="Pilih atau ambil foto makanan dulu.";return}let api=(JSON.parse(localStorage.getItem(SETTINGS)||"{}").apiUrl||"").trim();if(!api){$("aiStatus").textContent="Endpoint AI belum diatur. Buka tab Data → Backend AI. Lu masih bisa isi nutrisi manual.";return}try{$("aiStatus").textContent="Mengirim foto untuk analisis…";const compressed = await toBase64(file);const res=await fetch(api,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
+  image: compressed.base64,
+  mimeType: compressed.mimeType,
+  language: "id"
+})});if(!res.ok)throw new Error("HTTP "+res.status);const out=await res.json();$("foodName").value=out.name||"";$("portion").value=out.portion||"";$("foodCalories").value=out.calories??"";$("foodP").value=out.protein_g??"";$("foodC").value=out.carbs_g??"";$("foodF").value=out.fat_g??"";$("aiStatus").textContent="Estimasi AI siap. Periksa nama dan porsi, koreksi bila perlu, lalu tekan Konfirmasi & simpan."}catch(err){$("aiStatus").textContent="Analisis gagal: "+err.message+". Coba lagi atau isi nutrisi manual."}});
+async function toBase64(file) {
+  const bitmap = await createImageBitmap(file);
+
+  const maxSide = 1600;
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+
+  const blob = await new Promise(resolve =>
+    canvas.toBlob(resolve, "image/jpeg", 0.8)
+  );
+
+  if (!blob) throw new Error("Gagal mengompres foto");
+
+  const base64 = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve(String(reader.result).split(",")[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+
+  return {
+    base64,
+    mimeType: "image/jpeg"
+  };
+}
 $("saveFood").addEventListener("click",()=>{if(!$("foodName").value.trim()){alert("Isi nama makanan dulu.");return}data.foods.push({id:crypto.randomUUID(),date:today(),meal:$("mealType").value,name:$("foodName").value,portion:$("portion").value,kcal:+$("foodCalories").value||0,p:+$("foodP").value||0,c:+$("foodC").value||0,f:+$("foodF").value||0});["foodName","portion","foodCalories","foodP","foodC","foodF"].forEach(id=>$(id).value="");$("foodPhoto").value="";$("photoPreview").classList.add("hidden");$("aiStatus").textContent="Tersimpan di jurnal hari ini.";save()});
 $("saveSettings").addEventListener("click",()=>{localStorage.setItem(SETTINGS,JSON.stringify({apiUrl:$("apiUrl").value.trim()}));alert("Pengaturan endpoint disimpan di perangkat ini.")});
 $("exportData").addEventListener("click",()=>{const blob=new Blob([JSON.stringify({version:2,exportedAt:new Date().toISOString(),data},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="hm-sub2-backup-"+today()+".json";a.click();URL.revokeObjectURL(a.href)});
